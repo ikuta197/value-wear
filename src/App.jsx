@@ -1,5 +1,14 @@
 import { useState, useRef } from 'react'
-import './App.css'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Separator } from '@/components/ui/separator'
+import {
+  Upload, Camera, RotateCcw, ArrowRight, Sparkles,
+  TrendingUp, ShoppingBag, Tag, AlertCircle, Loader2,
+  ChevronRight, Settings2
+} from 'lucide-react'
 
 const PROMPT = `この服の画像を分析して、以下の情報をJSON形式で返してください：
 
@@ -42,275 +51,257 @@ export default function App() {
     reader.readAsDataURL(file)
   }
 
-  const handleDrop = (e) => {
-    e.preventDefault()
-    setDragOver(false)
-    handleFile(e.dataTransfer.files[0])
-  }
-
   const analyze = async () => {
-    if (!image || !apiKey) {
-      setError(apiKey ? '画像を選択してください' : 'APIキーを入力してください')
-      return
-    }
+    if (!image || !apiKey) { setError(apiKey ? '画像を選択してください' : 'APIキーを入力してください'); return }
     setLoading(true)
     setError(null)
-
     try {
       const base64 = await toBase64(image)
-      const mediaType = image.type
-
-      const response = await fetch('/anthropic/v1/messages', {
+      const apiUrl = import.meta.env.DEV
+        ? '/anthropic/v1/messages'
+        : 'https://api.anthropic.com/v1/messages'
+      const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-          'anthropic-dangerous-direct-browser-access': 'true',
+          'x-api-key': apiKey, 'anthropic-version': '2023-06-01',
+          'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify({
-          model: 'claude-haiku-4-5-20251001',
-          max_tokens: 1024,
-          messages: [{
-            role: 'user',
-            content: [
-              { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-              { type: 'text', text: PROMPT },
-            ],
-          }],
+          model: 'claude-haiku-4-5-20251001', max_tokens: 1024,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: image.type, data: base64 } },
+            { type: 'text', text: PROMPT },
+          ]}],
         }),
       })
-
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || `APIエラー: ${response.status}`)
-      }
-
-      const data = await response.json()
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error?.message || `APIエラー: ${res.status}`) }
+      const data = await res.json()
       const raw = data.content[0].text.replace(/^```[^\n]*\n?/m, '').replace(/```$/m, '').trim()
       setResult(JSON.parse(raw))
     } catch (e) {
-      setError(e instanceof SyntaxError ? '解析結果の読み取りに失敗しました。もう一度お試しください。' : e.message)
-    } finally {
-      setLoading(false)
-    }
+      setError(e instanceof SyntaxError ? '解析に失敗しました。もう一度お試しください。' : e.message)
+    } finally { setLoading(false) }
   }
 
-  const toBase64 = (file) =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result.split(',')[1])
-      reader.onerror = reject
-      reader.readAsDataURL(file)
-    })
+  const toBase64 = (file) => new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(r.result.split(',')[1])
+    r.onerror = reject
+    r.readAsDataURL(file)
+  })
 
-  const reset = () => {
-    setImage(null)
-    setImagePreview(null)
-    setResult(null)
-    setError(null)
-  }
+  const reset = () => { setImage(null); setImagePreview(null); setResult(null); setError(null) }
 
   return (
-    <div className="app">
-      <header className="header">
-        <div className="header-inner">
-          <div className="logo">
-            <span className="logo-mark">V</span>
-            <span className="logo-text">VALUEWEAR</span>
+    <div className="min-h-screen bg-background">
+      {/* Navbar */}
+      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="max-w-5xl mx-auto flex h-14 items-center justify-between px-4">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground text-xs font-bold">V</div>
+            <span className="font-semibold tracking-tight">ValueWear</span>
+            <Badge variant="secondary" className="text-[10px] hidden sm:inline-flex">AI相場診断</Badge>
           </div>
-          <p className="tagline">AI価格診断 — あなたの服の相場を瞬時に</p>
+          {!showApiInput
+            ? <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => setShowApiInput(true)}>
+                <Settings2 className="h-3.5 w-3.5" />設定
+              </Button>
+            : <div className="flex items-center gap-2">
+                <Input type="password" placeholder="sk-ant-..." value={apiKey} onChange={e => setApiKey(e.target.value)} className="h-8 w-56 text-sm" />
+                <Button size="sm" disabled={!apiKey} onClick={() => setShowApiInput(false)}>保存</Button>
+              </div>
+          }
         </div>
-
-        {showApiInput && (
-          <div className="api-bar">
-            <div className="api-bar-inner">
-              <input
-                type="password"
-                placeholder="Anthropic API キーを入力"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-              />
-              <button onClick={() => setShowApiInput(false)} disabled={!apiKey}>
-                設定する
-              </button>
-            </div>
-          </div>
-        )}
-
-        {!showApiInput && (
-          <button className="api-change" onClick={() => setShowApiInput(true)}>
-            APIキーを変更
-          </button>
-        )}
       </header>
 
-      <main className="main">
+      <main className="max-w-5xl mx-auto px-4 py-10">
         {!imagePreview ? (
-          <section className="upload-section">
+          <div className="space-y-8">
+            {/* Hero */}
+            <div className="text-center space-y-3 pt-6">
+              <div className="inline-flex items-center gap-1.5 rounded-full border bg-muted/50 px-3 py-1 text-xs text-muted-foreground">
+                <Sparkles className="h-3 w-3" />AI搭載 — 写真1枚で即時診断
+              </div>
+              <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">服の相場を<br className="sm:hidden" /><span className="text-muted-foreground">すぐに調べる</span></h1>
+              <p className="text-muted-foreground max-w-md mx-auto text-sm">服の写真を撮るだけで、新品・中古の相場価格をAIが瞬時に分析します。</p>
+            </div>
+
+            {/* Upload area */}
             <div
-              className={`drop-zone ${dragOver ? 'drag-over' : ''}`}
-              onDrop={handleDrop}
+              className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed transition-all cursor-pointer p-16 gap-4 ${dragOver ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50 hover:bg-muted/30'}`}
+              onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFile(e.dataTransfer.files[0]) }}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
               onDragLeave={() => setDragOver(false)}
               onClick={() => fileInputRef.current.click()}
             >
-              <div className="drop-content">
-                <div className="drop-icon-wrap">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="17 8 12 3 7 8"/>
-                    <line x1="12" y1="3" x2="12" y2="15"/>
-                  </svg>
-                </div>
-                <h2>服の写真をアップロード</h2>
-                <p>ドラッグ＆ドロップ、またはクリックして選択</p>
-                <span className="format-hint">JPG · PNG · WEBP 対応</span>
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted">
+                <Upload className="h-7 w-7 text-muted-foreground" />
               </div>
-
-              <button
-                className="btn-camera"
-                onClick={(e) => { e.stopPropagation(); cameraInputRef.current.click() }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                  <circle cx="12" cy="13" r="4"/>
-                </svg>
-                カメラで撮影
-              </button>
-
-              <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={(e) => handleFile(e.target.files[0])} />
-              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => handleFile(e.target.files[0])} />
+              <div className="text-center space-y-1">
+                <p className="font-semibold">ここに画像をドロップ</p>
+                <p className="text-sm text-muted-foreground">またはクリックして選択 · JPG, PNG, WEBP</p>
+              </div>
+              <Button variant="outline" className="gap-2" onClick={e => { e.stopPropagation(); cameraInputRef.current.click() }}>
+                <Camera className="h-4 w-4" />カメラで撮影
+              </Button>
+              <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={e => handleFile(e.target.files[0])} />
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={e => handleFile(e.target.files[0])} />
             </div>
 
-            <div className="feature-row">
+            {/* Feature cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {[
-                { icon: '⚡', title: '即時診断', desc: 'AIが数秒で解析' },
-                { icon: '📊', title: '3段階の相場', desc: '新品・中古美品・一般' },
-                { icon: '🛒', title: '購入サイト提案', desc: 'メルカリ等を案内' },
-              ].map(f => (
-                <div className="feature-item" key={f.title}>
-                  <span className="feature-icon">{f.icon}</span>
-                  <strong>{f.title}</strong>
-                  <span>{f.desc}</span>
-                </div>
+                { icon: Sparkles, title: 'AI即時解析', desc: 'Claude AIが服の特徴を自動認識', color: 'text-violet-500' },
+                { icon: TrendingUp, title: '3段階の相場', desc: '新品・中古美品・中古一般を表示', color: 'text-blue-500' },
+                { icon: ShoppingBag, title: 'サイト案内', desc: 'メルカリ・ZOZOTOWN等を提案', color: 'text-emerald-500' },
+              ].map(({ icon: Icon, title, desc, color }) => (
+                <Card key={title} className="border shadow-none">
+                  <CardContent className="pt-6 pb-5 space-y-2">
+                    <Icon className={`h-5 w-5 ${color}`} />
+                    <p className="font-semibold text-sm">{title}</p>
+                    <p className="text-xs text-muted-foreground">{desc}</p>
+                  </CardContent>
+                </Card>
               ))}
             </div>
-          </section>
+          </div>
         ) : (
-          <section className="result-section">
-            <div className="result-layout">
-              <div className="result-image-col">
-                <div className="image-frame">
-                  <img src={imagePreview} alt="服のプレビュー" />
-                </div>
-                <button className="btn-reset" onClick={reset}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/>
-                  </svg>
-                  別の写真を選ぶ
-                </button>
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
+            {/* Left: image */}
+            <div className="lg:col-span-2 space-y-3">
+              <div className="overflow-hidden rounded-2xl bg-muted aspect-[3/4]">
+                <img src={imagePreview} alt="preview" className="w-full h-full object-cover" />
               </div>
-
-              <div className="result-detail-col">
-                {!result && !loading && !error && (
-                  <div className="analyze-prompt">
-                    <h2>準備完了</h2>
-                    <p>ボタンを押してAIが相場を診断します</p>
-                    <button className="btn-analyze" onClick={analyze}>
-                      相場を診断する
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
-                      </svg>
-                    </button>
-                  </div>
-                )}
-
-                {loading && (
-                  <div className="loading">
-                    <div className="loading-ring"><div/><div/><div/><div/></div>
-                    <p>AIが解析中...</p>
-                  </div>
-                )}
-
-                {error && (
-                  <div className="error-box">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                    </svg>
-                    {error}
-                  </div>
-                )}
-
-                {result && <ResultDetail data={result} onAnalyzeAgain={analyze} />}
-              </div>
+              <Button variant="outline" className="w-full gap-2" onClick={reset}>
+                <RotateCcw className="h-4 w-4" />別の写真を選ぶ
+              </Button>
             </div>
-          </section>
+
+            {/* Right: result or prompt */}
+            <div className="lg:col-span-3 space-y-5">
+              {!result && !loading && !error && (
+                <Card className="shadow-none">
+                  <CardContent className="pt-8 pb-8 flex flex-col items-start gap-4">
+                    <div className="space-y-1">
+                      <h2 className="text-2xl font-bold tracking-tight">準備完了</h2>
+                      <p className="text-sm text-muted-foreground">ボタンを押すとAIが相場を診断します</p>
+                    </div>
+                    <Button size="lg" className="gap-2" onClick={analyze}>
+                      相場を診断する<ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {loading && (
+                <Card className="shadow-none">
+                  <CardContent className="py-16 flex flex-col items-center gap-4">
+                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">AIが解析中です...</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {error && (
+                <Card className="border-destructive/50 shadow-none">
+                  <CardContent className="pt-5 pb-5 flex items-center gap-3 text-destructive">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <p className="text-sm">{error}</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {result && <ResultCard data={result} />}
+            </div>
+          </div>
         )}
       </main>
 
-      <footer className="footer">
-        <p>VALUEWEAR — 価格はAIによる推定です。実際の相場は各プラットフォームでご確認ください。</p>
+      <footer className="border-t mt-20 py-6 text-center text-xs text-muted-foreground">
+        ValueWear — 価格はAIによる推定です。実際の相場は各プラットフォームでご確認ください。
       </footer>
     </div>
   )
 }
 
-function ResultDetail({ data }) {
-  const conditionColor = {
-    '新品同様': '#16a34a',
-    '良好': '#2563eb',
-    '普通': '#d97706',
-    'やや傷あり': '#dc2626',
-  }
-  const color = conditionColor[data.condition] || '#6b7280'
+const conditionVariant = {
+  '新品同様': 'default',
+  '良好': 'secondary',
+  '普通': 'outline',
+  'やや傷あり': 'destructive',
+}
 
+function ResultCard({ data }) {
   return (
-    <div className="result-detail">
-      <div className="result-header">
-        <span className="result-category">{data.category}</span>
-        <h2 className="result-item">{data.item}</h2>
-        {data.brand !== '不明' && <p className="result-brand">{data.brand}</p>}
-        <div className="result-meta">
-          <span className="meta-chip">{data.color}</span>
-          <span className="meta-chip condition" style={{ '--c': color }}>{data.condition}</span>
+    <div className="space-y-5">
+      {/* Item header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Badge variant="secondary" className="text-xs">{data.category}</Badge>
+          <Badge variant={conditionVariant[data.condition] ?? 'outline'} className="text-xs">{data.condition}</Badge>
+        </div>
+        <h2 className="text-2xl font-bold tracking-tight">{data.item}</h2>
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          {data.brand !== '不明' && <span className="flex items-center gap-1"><Tag className="h-3.5 w-3.5" />{data.brand}</span>}
+          <span>{data.color}</span>
         </div>
       </div>
 
-      <div className="price-block">
-        <p className="price-block-title">現在の相場</p>
-        <div className="price-cards">
-          <div className="price-card">
-            <span className="pc-label">新品</span>
-            <span className="pc-price">{data.marketPrice?.new}</span>
-          </div>
-          <div className="price-card featured">
-            <span className="pc-label">中古・美品</span>
-            <span className="pc-price">{data.marketPrice?.used_high}</span>
-          </div>
-          <div className="price-card">
-            <span className="pc-label">中古・一般</span>
-            <span className="pc-price">{data.marketPrice?.used_low}</span>
-          </div>
+      <Separator />
+
+      {/* Price cards */}
+      <div className="space-y-3">
+        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">現在の相場</p>
+        <div className="grid grid-cols-3 gap-3">
+          <Card className="shadow-none">
+            <CardHeader className="pb-1 pt-4 px-4">
+              <CardTitle className="text-xs font-medium text-muted-foreground">新品</CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4">
+              <p className="text-sm font-bold leading-tight">{data.marketPrice?.new}</p>
+            </CardContent>
+          </Card>
+          <Card className="shadow-none border-primary">
+            <CardHeader className="pb-1 pt-4 px-4">
+              <CardTitle className="text-xs font-medium text-muted-foreground">中古・美品</CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4">
+              <p className="text-sm font-bold leading-tight">{data.marketPrice?.used_high}</p>
+            </CardContent>
+          </Card>
+          <Card className="shadow-none">
+            <CardHeader className="pb-1 pt-4 px-4">
+              <CardTitle className="text-xs font-medium text-muted-foreground">中古・一般</CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4">
+              <p className="text-sm font-bold leading-tight">{data.marketPrice?.used_low}</p>
+            </CardContent>
+          </Card>
         </div>
       </div>
 
+      {/* Platforms */}
       {data.platforms?.length > 0 && (
-        <div className="platforms-block">
-          <p className="section-label">相場確認サイト</p>
-          <div className="platform-list">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">相場確認サイト</p>
+          <div className="flex flex-wrap gap-2">
             {data.platforms.map((p, i) => (
-              <span key={i} className="platform-chip">{p}</span>
+              <Badge key={i} variant="secondary" className="cursor-default gap-1">
+                {p}<ChevronRight className="h-3 w-3" />
+              </Badge>
             ))}
           </div>
         </div>
       )}
 
+      {/* Notes */}
       {data.notes && (
-        <div className="notes-block">
-          <p className="section-label">AIアドバイス</p>
-          <p className="notes-text">{data.notes}</p>
-        </div>
+        <Card className="shadow-none bg-muted/40 border-0">
+          <CardContent className="pt-4 pb-4 px-4 flex gap-3">
+            <Sparkles className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+            <p className="text-sm text-muted-foreground leading-relaxed">{data.notes}</p>
+          </CardContent>
+        </Card>
       )}
     </div>
   )
